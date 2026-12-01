@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 質問チャット | Gemini AI</title>
+  <style>
+    /* ==========================================================================
+     * デザイントークン（ライトモード標準 / OS設定に応じてダークモード自動切替）
+     * ========================================================================== */
+    :root {
+      --bg-page: #f4f6f9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-code: #f1f5f9;
+      --bg-pre: #0f172a;
+      --text-pre: #e2e8f0;
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+
+      --border-color: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+
+      --user-bubble-bg: #2563eb;
+      --user-bubble-text: #ffffff;
+      --model-bubble-bg: #ffffff;
+      --model-bubble-text: #0f172a;
+
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-text: #991b1b;
+
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.18);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-full: 9999px;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans",
+        "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        "Liberation Mono", monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-page: #0b1120;
+        --bg-surface: #111827;
+        --bg-subtle: #1e293b;
+        --bg-code: #1e293b;
+        --bg-pre: #020617;
+        --text-pre: #e2e8f0;
+
+        --text-primary: #f1f5f9;
+        --text-secondary: #cbd5e1;
+        --text-muted: #94a3b8;
+
+        --border-color: #1f2937;
+        --border-strong: #334155;
+
+        --accent: #3b82f6;
+        --accent-hover: #2563eb;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --accent-border: rgba(59, 130, 246, 0.35);
+
+        --user-bubble-bg: #2563eb;
+        --user-bubble-text: #ffffff;
+        --model-bubble-bg: #1e293b;
+        --model-bubble-text: #f1f5f9;
+
+        --danger: #ef4444;
+        --danger-hover: #dc2626;
+        --danger-bg: rgba(239, 68, 68, 0.14);
+        --danger-border: rgba(239, 68, 68, 0.35);
+        --danger-text: #fecaca;
+
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+        --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+        --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
+      }
+    }
+
+    /* hidden 属性を持つ要素が display: flex 等で表示されてしまうのを確実に防ぐ */
+    [hidden] {
+      display: none !important;
+    }
+
+    /* ==========================================================================
+     * ベースレイアウト
+     * ========================================================================== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 960px;
+      margin: 0 auto;
+      background-color: var(--bg-surface);
+      border-left: 1px solid var(--border-color);
+      border-right: 1px solid var(--border-color);
+      box-shadow: var(--shadow-md);
+    }
+
+    /* ==========================================================================
+     * ヘッダー領域
+     * ========================================================================== */
+    .app-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .header-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .header-logo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.95rem;
+      flex-shrink: 0;
+      letter-spacing: 0.02em;
+    }
+
+    .header-heading {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text-primary);
+    }
+
+    .model-badge {
+      display: inline-block;
+      margin-top: 2px;
+      padding: 1px 8px;
+      border-radius: var(--radius-full);
+      background-color: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 600;
+      font-family: var(--font-mono);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      line-height: 1.2;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background-color: var(--bg-subtle);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: var(--border-color);
+    }
+
+    .btn-danger-outline {
+      background-color: transparent;
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+
+    .btn-danger-outline:hover:not(:disabled) {
+      background-color: var(--danger-bg);
+    }
+
+    .btn-danger {
+      background-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background-color: var(--danger-hover);
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--accent-hover);
+    }
+
+    /* ==========================================================================
+     * エラーメッセージ表示領域
+     * ========================================================================== */
+    .error-banner {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 12px 20px 0;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background-color: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-text);
+      font-size: 0.875rem;
+    }
+
+    .error-banner__text {
+      margin: 0;
+      word-break: break-word;
+    }
+
+    .error-banner__close {
+      background: transparent;
+      border: none;
+      color: inherit;
+      font-size: 1.15rem;
+      line-height: 1;
+      padding: 2px 6px;
+      cursor: pointer;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .error-banner__close:hover {
+      background-color: rgba(0, 0, 0, 0.08);
+    }
+
+    /* ==========================================================================
+     * チャット履歴表示領域
+     * ========================================================================== */
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      background-color: var(--bg-subtle);
+      scroll-behavior: smooth;
+    }
+
+    .empty-state {
+      margin: auto;
+      max-width: 420px;
+      text-align: center;
+      padding: 32px 20px;
+      color: var(--text-muted);
+    }
+
+    .empty-state__icon {
+      font-size: 2rem;
+      margin-bottom: 8px;
+    }
+
+    .empty-state__title {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .empty-state__desc {
+      margin: 0;
+      font-size: 0.875rem;
+    }
+
+    /* メッセージ行 */
+    .message-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 84%;
+    }
+
+    .message-row--user {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .message-row--model {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .message-row--pending {
+      opacity: 0.72;
+    }
+
+    .message-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+      padding: 0 4px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .message-author {
+      font-weight: 600;
+    }
+
+    /* メッセージバブル */
+    .message-bubble {
+      padding: 12px 16px;
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      font-size: 0.94rem;
+      line-height: 1.65;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .message-bubble--user {
+      background-color: var(--user-bubble-bg);
+      color: var(--user-bubble-text);
+      border-bottom-right-radius: 4px;
+      white-space: pre-wrap;
+    }
+
+    .message-bubble--model {
+      background-color: var(--model-bubble-bg);
+      color: var(--model-bubble-text);
+      border: 1px solid var(--border-color);
+      border-bottom-left-radius: 4px;
+    }
+
+    .message-plain {
+      white-space: pre-wrap;
+    }
+
+    /* ==========================================================================
+     * AI 回答の Markdown スタイル（.markdown-body）
+     * ========================================================================== */
+    .markdown-body > *:first-child {
+      margin-top: 0;
+    }
+
+    .markdown-body > *:last-child {
+      margin-bottom: 0;
+    }
+
+    .markdown-body h1,
+    .markdown-body h2,
+    .markdown-body h3,
+    .markdown-body h4 {
+      margin: 1.1em 0 0.5em;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .markdown-body h1 {
+      font-size: 1.25rem;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .markdown-body h2 {
+      font-size: 1.12rem;
+    }
+
+    .markdown-body h3 {
+      font-size: 1.02rem;
+    }
+
+    .markdown-body p {
+      margin: 0.6em 0;
+    }
+
+    .markdown-body ul,
+    .markdown-body ol {
+      margin: 0.6em 0;
+      padding-left: 1.5em;
+    }
+
+    .markdown-body li + li {
+      margin-top: 0.25em;
+    }
+
+    .markdown-body a {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .markdown-body blockquote {
+      margin: 0.75em 0;
+      padding: 6px 12px;
+      border-left: 4px solid var(--accent-border);
+      background-color: var(--bg-subtle);
+      color: var(--text-secondary);
+      border-radius: 0 6px 6px 0;
+    }
+
+    .markdown-body code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background-color: var(--bg-code);
+    }
+
+    .markdown-body pre {
+      margin: 0.8em 0;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-pre);
+      color: var(--text-pre);
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+
+    .markdown-body pre code {
+      padding: 0;
+      background-color: transparent;
+      color: inherit;
+      font-size: 0.85rem;
+    }
+
+    .markdown-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.8em 0;
+      font-size: 0.88rem;
+      display: block;
+      overflow-x: auto;
+    }
+
+    .markdown-body th,
+    .markdown-body td {
+      padding: 6px 10px;
+      border: 1px solid var(--border-strong);
+      text-align: left;
+    }
+
+    .markdown-body th {
+      background-color: var(--bg-subtle);
+      font-weight: 600;
+    }
+
+    .markdown-body hr {
+      border: none;
+      border-top: 1px solid var(--border-color);
+      margin: 1em 0;
+    }
+
+    /* ==========================================================================
+     * AI 応答待機中のローディングバブル
+     * ========================================================================== */
+    .loading-bubble {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-secondary);
+      font-size: 0.88rem;
+    }
+
+    .loading-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .loading-dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--accent);
+      animation: aiBounce 1.2s infinite ease-in-out both;
+    }
+
+    .loading-dots span:nth-child(1) {
+      animation-delay: -0.24s;
+    }
+
+    .loading-dots span:nth-child(2) {
+      animation-delay: -0.12s;
+    }
+
+    @keyframes aiBounce {
+      0%, 80%, 100% {
+        transform: scale(0.6);
+        opacity: 0.4;
+      }
+      40% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    /* ==========================================================================
+     * 入力フォーム領域
+     * ========================================================================== */
+    .composer {
+      flex-shrink: 0;
+      padding: 14px 20px 16px;
+      background-color: var(--bg-surface);
+      border-top: 1px solid var(--border-color);
+    }
+
+    .composer-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .composer-input-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      padding: 8px 10px 8px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background-color: var(--bg-subtle);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .composer-input-wrap:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      background-color: var(--bg-surface);
+    }
+
+    .composer-textarea {
+      flex: 1;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.95rem;
+      line-height: 1.5;
+      min-height: 44px;
+      max-height: 180px;
+      padding: 4px 0;
+    }
+
+    .composer-textarea::placeholder {
+      color: var(--text-muted);
+    }
+
+    .composer-send-btn {
+      flex-shrink: 0;
+      min-width: 84px;
+      height: 40px;
+      border-radius: var(--radius-sm);
+    }
+
+    .composer-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 4px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .char-count {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .char-count--over {
+      color: var(--danger);
+      font-weight: 700;
+    }
+
+    /* ==========================================================================
+     * 会話履歴リセット確認モーダル
+     * ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background-color: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 420px;
+      padding: 22px 24px;
+      border-radius: var(--radius-lg);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .modal-title {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .modal-desc {
+      margin: 0 0 20px;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    /* ==========================================================================
+     * レスポンシブ調整
+     * ========================================================================== */
+    @media (max-width: 640px) {
+      .app-shell {
+        border-left: none;
+        border-right: none;
+      }
+
+      .app-header {
+        padding: 12px 14px;
+        flex-wrap: wrap;
+      }
+
+      .chat-messages {
+        padding: 14px;
+      }
+
+      .message-row {
+        max-width: 94%;
+      }
+
+      .composer {
+        padding: 10px 14px 12px;
+      }
+
+      .composer-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダー領域 -->
+    <header class="app-header">
+      <div class="header-title-group">
+        <div class="header-logo" aria-hidden="true">AI</div>
+        <div>
+          <h1 class="header-heading">AI 質問チャット</h1>
+          <span class="model-badge">gemini-3.5-flash-lite</span>
+        </div>
+      </div>
+
+      <nav class="header-actions" aria-label="画面操作">
+        <a href="/" class="btn btn-secondary">TODOへ戻る</a>
+        <button type="button" id="reset-button" class="btn btn-danger-outline">
+          履歴をリセット
+        </button>
+      </nav>
+    </header>
+
+    <!-- エラーメッセージ表示領域（通常は非表示） -->
+    <div id="error-banner" class="error-banner" role="alert" hidden>
+      <p id="error-message" class="error-banner__text"></p>
+      <button
+        type="button"
+        id="error-close-button"
+        class="error-banner__close"
+        aria-label="エラーを閉じる"
+      >
+        &times;
+      </button>
+    </div>
+
+    <!-- チャット履歴表示領域 -->
+    <main id="chat-messages" class="chat-messages" aria-live="polite" aria-label="会話履歴">
+      <div id="empty-state" class="empty-state">
+        <div class="empty-state__icon" aria-hidden="true">💬</div>
+        <p class="empty-state__title">気になることを AI に質問してみましょう</p>
+        <p class="empty-state__desc">
+          会話の履歴は自動的に保存され、直前のやり取りを踏まえて Gemini AI が回答します。
+        </p>
+      </div>
+    </main>
+
+    <!-- 質問入力フォーム領域 -->
+    <footer class="composer">
+      <form id="chat-form" class="composer-form" novalidate>
+        <div class="composer-input-wrap">
+          <textarea
+            id="message-input"
+            class="composer-textarea"
+            name="message"
+            rows="1"
+            maxlength="2500"
+            placeholder="AI に質問を入力してください..."
+            aria-label="質問入力欄"
+          ></textarea>
+          <button type="submit" id="send-button" class="btn btn-primary composer-send-btn">
+            送信
+          </button>
+        </div>
+
+        <div class="composer-footer">
+          <span class="composer-hint">Ctrl + Enter（Mac は Cmd + Enter）で送信</span>
+          <span id="char-count" class="char-count">0 / 2000</span>
+        </div>
+      </form>
+    </footer>
+  </div>
+
+  <!-- 会話履歴リセット確認モーダル -->
+  <div
+    id="reset-modal"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="reset-modal-title"
+    aria-describedby="reset-modal-desc"
+    hidden
+  >
+    <div class="modal-dialog">
+      <h2 id="reset-modal-title" class="modal-title">会話履歴をリセットしますか？</h2>
+      <p id="reset-modal-desc" class="modal-desc">
+        データベースに保存されているこれまでの会話履歴がすべて削除されます。この操作は元に戻せません。
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="reset-cancel-button" class="btn btn-secondary">
+          キャンセル
+        </button>
+        <button type="button" id="reset-confirm-button" class="btn btn-danger">
+          履歴を削除する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Markdown レンダリングおよび XSS サニタイズ用ライブラリ（バージョン固定 CDN） -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+
+  <!-- フロントエンド画面制御スクリプト -->
+  <script type="module" src="/ai/main.js"></script>
+</body>
+</html>
