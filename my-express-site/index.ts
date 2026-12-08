@@ -3,20 +3,25 @@
  * アプリケーション エントリポイント
  * 配置先: my-express-site/index.ts
  *
- * 変更内容（AI対話アプリ V2 の統合）:
- *   - src/apps/ai/v2/aiV2Router.js から aiV2PageRouter / aiV2ApiRouter をインポート
- *   - /ai/v2 および /api/v2/ai に各ルーターをマウント
- *   ※ 既存の TODO 機能・DB確認ルート・AI質問機能 V1・静的ファイル設定には一切影響を与えません。
+ * 変更内容（リアルタイムチャット機能の統合）:
+ *   - http.createServer(app) 化し、Socket.IO（initChatSocket）を初期化
+ *   - /chat および /api/v1/chat にチャット用ルーターをマウント
+ *   - 不正JSONや未処理例外を捕捉するグローバルエラーハンドラーを追加
+ *   - Vercel 環境向け export default app を追加（ローカル時は server.listen）
+ *   ※ 既存の TODO / DB確認 / AI V1 / AI V2 機能には一切影響を与えません。
  * ============================================================================
  */
 
 import express from 'express';
+import http from 'http';
 import { pool } from './db.js';
-import type { Request, Response } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { todoPageRouter, todoApiRouter } from './src/apps/todo/todoRouter.js';
 import { aiPageRouter, aiApiRouter } from './src/apps/ai/aiRouter.js';
 import { aiV2PageRouter, aiV2ApiRouter } from './src/apps/ai/v2/aiV2Router.js';
+import { chatPageRouter, chatApiRouter } from './src/apps/chat/chatRouter.js';
+import { initChatSocket } from './src/apps/chat/chatService.js';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
@@ -25,16 +30,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express(); // Expressアプリケーションを作成
-const port: number = 3000; // ローカルで使用するポート番号
-
-// // 実行環境（ローカルの src/、ビルド後の dist/src/、Vercel上）によって
-// // 階層が変わるため、実際のファイル位置を基準に views フォルダを探す
-// let projectRoot = process.cwd();
-// if (fs.existsSync(path.join(__dirname, './views'))) {
-//     projectRoot = path.join(__dirname, './');       // ローカル (src配下) の場合
-// } else if (fs.existsSync(path.join(__dirname, '../views'))) {
-//     projectRoot = path.join(__dirname, '../../');    // ビルド後 (dist/src配下) の場合
-// }
+const port: number = Number(process.env.PORT) || 3000; // ローカルで使用するポート番号
 
 // ------------------------------
 // Expressの基本設定
@@ -50,7 +46,7 @@ app.use(express.static(publicPath));
 
 app.set('view engine', 'ejs');
 
-// views フォルダのパス解決（コメントアウトを解除・調整）
+// views フォルダのパス解決
 let viewsPath = path.join(__dirname, 'views');
 if (!fs.existsSync(viewsPath)) {
   viewsPath = path.join(__dirname, '../views');
@@ -100,10 +96,57 @@ app.use('/api/v1/ai', aiApiRouter);
 app.use('/ai/v2', aiV2PageRouter);
 app.use('/api/v2/ai', aiV2ApiRouter);
 
-// ------------------------------
-// サーバー起動
-// ------------------------------
+// ==========================================
+// リアルタイムチャット機能用に追加したルート
+// ==========================================
+app.use('/chat', chatPageRouter);
+app.use('/api/v1/chat', chatApiRouter);
 
-app.listen(port, (): void => {
-  console.log(`Server started: http://localhost:${port}`);
+// ------------------------------
+// グローバルエラーハンドラー
+// ------------------------------
+// 不正な JSON リクエストや未捕捉例外でサーバーがクラッシュしないよう安全に応答する
+app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  const errorObj = err as { status?: number; type?: string; message?: string };
+
+  if (errorObj?.type === 'entity.parse.failed' || errorObj?.status === 400) {
+    if (req.path.startsWith('/api/')) {
+      res.status(400).json({
+        error: {
+          code: 'BAD_REQUEST',
+          message: 'リクエストボディのJSON形式が不正です',
+        },
+      });
+      return;
+    }
+    res.status(400).send('Bad Request');
+    return;
+  }
+
+  console.error('Unhandled application error:', err);
+  if (req.path.startsWith('/api/')) {
+    res.status(500).json({
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'サーバー内部エラーが発生しました',
+      },
+    });
+    return;
+  }
+  res.status(500).send('Internal Server Error');
 });
+
+// ------------------------------
+// HTTPサーバー生成 & Socket.IO 初期化
+// ------------------------------
+const server = http.createServer(app);
+initChatSocket(server);
+
+// ローカル実行時のみポート待受を行う（Vercel Serverless 環境では export default app を使用）
+if (!process.env.VERCEL) {
+  server.listen(port, (): void => {
+    console.log(`Server started: http://localhost:${port}`);
+  });
+}
+
+export default app;
