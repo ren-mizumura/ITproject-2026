@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>リアルタイムチャット | My Express Site</title>
+  <style>
+    /* =========================================================================
+     * デザイントークン（ライト／ダークモード自動切替）
+     * ========================================================================= */
+    :root {
+      --bg-page: #f3f5f9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-bubble-other: #f1f5f9;
+      --bg-bubble-self: #e0edff;
+      --border-color: #e2e8f0;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #dbeafe;
+      --success: #16a34a;
+      --success-bg: #dcfce7;
+      --warning: #d97706;
+      --warning-bg: #fef3c7;
+      --danger: #dc2626;
+      --danger-bg: #fee2e2;
+      --danger-border: #fecaca;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-page: #0b1120;
+        --bg-surface: #111827;
+        --bg-subtle: #1e293b;
+        --bg-bubble-other: #1e293b;
+        --bg-bubble-self: #1e3a5f;
+        --border-color: #293548;
+        --text-primary: #f1f5f9;
+        --text-secondary: #cbd5e1;
+        --text-muted: #94a3b8;
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --accent-soft: rgba(59, 130, 246, 0.2);
+        --success: #4ade80;
+        --success-bg: rgba(34, 197, 94, 0.16);
+        --warning: #fbbf24;
+        --warning-bg: rgba(245, 158, 11, 0.16);
+        --danger: #f87171;
+        --danger-bg: rgba(220, 38, 38, 0.18);
+        --danger-border: rgba(248, 113, 113, 0.35);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+        --shadow-md: 0 12px 28px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    /* =========================================================================
+     * ベースレイアウト
+     * ========================================================================= */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: "Inter", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 12px;
+      gap: 10px;
+    }
+
+    /* =========================================================================
+     * ヘッダー
+     * ========================================================================= */
+    .app-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+    }
+
+    .header-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .app-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .status-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .badge--realtime {
+      background: var(--success-bg);
+      border-color: transparent;
+      color: var(--success);
+    }
+
+    .badge--polling {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+
+    .badge--warning {
+      background: var(--warning-bg);
+      border-color: transparent;
+      color: var(--warning);
+    }
+
+    .badge--danger {
+      background: var(--danger-bg);
+      border-color: transparent;
+      color: var(--danger);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-color);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-link:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* =========================================================================
+     * エラーバナー
+     * ========================================================================= */
+    .error-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+      font-size: 0.88rem;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .error-banner__close {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: 1.1rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+
+    .error-banner__close:hover {
+      background: rgba(220, 38, 38, 0.12);
+    }
+
+    /* =========================================================================
+     * メインコンテンツ枠
+     * ========================================================================= */
+    .main-card {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    /* 初期読込中・満席案内（中央配置パネル） */
+    .center-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px 20px;
+      gap: 14px;
+    }
+
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border: 3px solid var(--border-color);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .full-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--danger-bg);
+      color: var(--danger);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      font-weight: 700;
+    }
+
+    .center-panel__title {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .center-panel__desc {
+      margin: 0;
+      max-width: 440px;
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+    }
+
+    /* =========================================================================
+     * チャット履歴エリア
+     * ========================================================================= */
+    .chat-view {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .message-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      padding: 24px 16px;
+    }
+
+    .message-item {
+      display: flex;
+      flex-direction: column;
+      max-width: 82%;
+      align-self: flex-start;
+      gap: 4px;
+    }
+
+    .message-item--self {
+      align-self: flex-end;
+    }
+
+    .message-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 0 4px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .message-item--self .message-meta {
+      justify-content: flex-end;
+    }
+
+    .message-username {
+      font-weight: 700;
+      color: var(--text-secondary);
+      word-break: break-all;
+    }
+
+    .message-time {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .message-bubble {
+      background: var(--bg-bubble-other);
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      border-top-left-radius: 4px;
+      padding: 10px 14px;
+      font-size: 0.94rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .message-item--self .message-bubble {
+      background: var(--bg-bubble-self);
+      border-color: transparent;
+      border-top-left-radius: var(--radius-md);
+      border-top-right-radius: 4px;
+    }
+
+    /* =========================================================================
+     * 投稿フォームエリア
+     * ========================================================================= */
+    .chat-form {
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-subtle);
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .form-row-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .field-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .username-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .text-input,
+    .comment-textarea {
+      width: 100%;
+      font-family: inherit;
+      font-size: 0.94rem;
+      color: var(--text-primary);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .text-input:focus,
+    .comment-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .text-input {
+      max-width: 280px;
+    }
+
+    .comment-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .comment-textarea {
+      flex: 1;
+      resize: vertical;
+      min-height: 48px;
+      max-height: 140px;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      padding: 11px 20px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.05s ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .form-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .char-counter {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .char-counter--limit {
+      color: var(--danger);
+      font-weight: 700;
+    }
+
+    /* =========================================================================
+     * モバイル最適化
+     * ========================================================================= */
+    @media (max-width: 640px) {
+      .app-shell {
+        padding: 8px;
+        gap: 8px;
+      }
+
+      .app-header {
+        padding: 10px 12px;
+      }
+
+      .message-item {
+        max-width: 92%;
+      }
+
+      .text-input {
+        max-width: none;
+      }
+
+      .comment-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .btn-primary {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダー領域 -->
+    <header class="app-header">
+      <div class="header-left">
+        <h1 class="app-title">リアルタイムチャット</h1>
+        <div class="status-group">
+          <span id="connection-status-badge" class="badge" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="connection-status-text">接続準備中</span>
+          </span>
+          <span id="participant-count-badge" class="badge" aria-live="polite">
+            参加者: - / 5 名
+          </span>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="機能切り替え">
+        <a href="/" class="nav-link">TODO</a>
+        <a href="/ai" class="nav-link">AI V1</a>
+        <a href="/ai/v2" class="nav-link">AI V2</a>
+      </nav>
+    </header>
+
+    <!-- エラーメッセージ表示領域（通常時は非表示） -->
+    <div id="error-banner" class="error-banner" role="alert" hidden>
+      <span id="error-banner-text"></span>
+      <button
+        id="error-banner-close"
+        type="button"
+        class="error-banner__close"
+        aria-label="エラー表示を閉じる"
+      >
+        &times;
+      </button>
+    </div>
+
+    <!-- メインコンテンツ領域 -->
+    <main class="main-card">
+      <!-- 1. 初期読込中ビュー -->
+      <section id="loading-view" class="center-panel" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <h2 class="center-panel__title">チャットルームへ接続中...</h2>
+        <p class="center-panel__desc">
+          空き状況を確認し、最新のメッセージ履歴を読み込んでいます。
+        </p>
+      </section>
+
+      <!-- 2. 満席時アクセス制限ビュー（定員5名超過時のみ表示） -->
+      <section id="room-full-view" class="center-panel" hidden>
+        <div class="full-icon" aria-hidden="true">5/5</div>
+        <h2 class="center-panel__title">現在チャットルームは満席です</h2>
+        <p id="room-full-message" class="center-panel__desc">
+          同時参加上限（5名）に達しているため入室できません。しばらく待ってから空き状況を再確認してください。
+        </p>
+        <button id="retry-join-btn" type="button" class="btn-primary">
+          空き状況を再確認する
+        </button>
+      </section>
+
+      <!-- 3. チャット利用ビュー（入室成功時のみ表示） -->
+      <section id="chat-view" class="chat-view" hidden>
+        <!-- メッセージ履歴表示領域 -->
+        <div
+          id="message-list"
+          class="message-list"
+          role="log"
+          aria-live="polite"
+          aria-label="チャットメッセージ履歴"
+        >
+          <p id="empty-state" class="empty-state">
+            まだメッセージはありません。最初のメッセージを送ってみましょう。
+          </p>
+        </div>
+
+        <!-- 投稿フォーム領域 -->
+        <form id="chat-form" class="chat-form" novalidate>
+          <div class="form-row-top">
+            <label for="username-input" class="field-label">ユーザー名</label>
+            <div class="username-wrap">
+              <input
+                id="username-input"
+                name="username"
+                type="text"
+                class="text-input"
+                maxlength="30"
+                autocomplete="nickname"
+                placeholder="例: たろう（1〜30文字）"
+                required
+              />
+              <span id="username-counter" class="char-counter">0 / 30</span>
+            </div>
+          </div>
+
+          <div class="comment-row">
+            <textarea
+              id="comment-input"
+              name="comment"
+              class="comment-textarea"
+              rows="2"
+              maxlength="500"
+              placeholder="コメントを入力してください（1〜500文字）"
+              aria-label="コメント"
+              required
+            ></textarea>
+            <button id="send-button" type="submit" class="btn-primary">
+              送信
+            </button>
+          </div>
+
+          <div class="form-footer">
+            <span>Ctrl+Enter（Mac: Cmd+Enter）で送信できます</span>
+            <span id="comment-counter" class="char-counter">0 / 500</span>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!--
+    Socket.IO クライアントスクリプト:
+    ローカル常駐環境では Express + Socket.IO サーバーから自動配信されます。
+    Vercel Serverless 環境等で読み込めない場合は chat.js が自動で REST + DB ポーリング同期へフォールバックします。
+  -->
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script src="/chat/ChatApi.js" defer></script>
+  <script src="/chat/chat.js" defer></script>
+</body>
+</html>
