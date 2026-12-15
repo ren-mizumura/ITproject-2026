@@ -10,7 +10,7 @@
  * ============================================================================
  */
 
-import type { Server as HttpServer } from 'http';
+import type { Server as HttpServer } from 'node:http';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
 import * as chatModel from './chatModel.js';
 import type { ChatMessage } from './chatModel.js';
