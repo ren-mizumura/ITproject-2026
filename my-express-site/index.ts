@@ -22,6 +22,11 @@ import { aiPageRouter, aiApiRouter } from './src/apps/ai/aiRouter.js';
 import { aiV2PageRouter, aiV2ApiRouter } from './src/apps/ai/v2/aiV2Router.js';
 import { chatPageRouter, chatApiRouter } from './src/apps/chat/chatRouter.js';
 import { initChatSocket } from './src/apps/chat/chatService.js';
+import {
+  chatV2PageRouter,
+  chatV2ApiRouter,
+} from './src/apps/chat_v2/chatV2Router.js';
+import { initChatV2Socket } from './src/apps/chat_v2/services/socketService.js';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
@@ -102,6 +107,12 @@ app.use('/api/v2/ai', aiV2ApiRouter);
 app.use('/chat', chatPageRouter);
 app.use('/api/v1/chat', chatApiRouter);
 
+// ==========================================
+// リアルタイムチャット機能（V2）用に追加したルート
+// ==========================================
+app.use('/chat/v2', chatV2PageRouter);
+app.use('/api/v2/chat', chatV2ApiRouter);
+
 // ------------------------------
 // グローバルエラーハンドラー
 // ------------------------------
@@ -140,6 +151,8 @@ app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
 // HTTPサーバー生成 & Socket.IO 初期化
 // ------------------------------
 const server = http.createServer(app);
+const io = initChatSocket(server);
+initChatV2Socket(io);
 initChatSocket(server);
 
 // ローカル実行時のみポート待受を行う（Vercel Serverless 環境では export default app を使用）

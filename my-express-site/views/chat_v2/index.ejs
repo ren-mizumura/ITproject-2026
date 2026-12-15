@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>リアルタイムチャット V2（パスワード付きルーム）</title>
+  <style>
+    /* =========================================================================
+       デザインシステム / CSS 変数（ライト・ダーク自動対応）
+       ========================================================================= */
+    :root {
+      --bg-page: #f4f6f9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-elevated: #eef2f6;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --border-color: #dbe2ea;
+      --border-strong: #cbd5e1;
+
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+
+      --success-bg: #ecfdf5;
+      --success-text: #047857;
+      --success-border: #a7f3d0;
+
+      --warning-bg: #fffbeb;
+      --warning-text: #b45309;
+      --warning-border: #fde68a;
+
+      --danger-bg: #fef2f2;
+      --danger-text: #b91c1c;
+      --danger-border: #fecaca;
+
+      --own-msg-bg: #eff6ff;
+      --own-msg-border: #bfdbfe;
+      --other-msg-bg: #ffffff;
+
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.22);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-page: #0b1120;
+        --bg-surface: #111827;
+        --bg-subtle: #1e293b;
+        --bg-elevated: #1f2937;
+        --text-primary: #f1f5f9;
+        --text-secondary: #cbd5e1;
+        --text-muted: #94a3b8;
+        --border-color: #263244;
+        --border-strong: #334155;
+
+        --accent: #3b82f6;
+        --accent-hover: #2563eb;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --accent-border: rgba(59, 130, 246, 0.35);
+
+        --success-bg: rgba(16, 185, 129, 0.14);
+        --success-text: #34d399;
+        --success-border: rgba(16, 185, 129, 0.35);
+
+        --warning-bg: rgba(245, 158, 11, 0.14);
+        --warning-text: #fbbf24;
+        --warning-border: rgba(245, 158, 11, 0.35);
+
+        --danger-bg: rgba(239, 68, 68, 0.14);
+        --danger-text: #f87171;
+        --danger-border: rgba(239, 68, 68, 0.35);
+
+        --own-msg-bg: rgba(59, 130, 246, 0.16);
+        --own-msg-border: rgba(59, 130, 246, 0.35);
+        --other-msg-bg: #1e293b;
+
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+        --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+        --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.65);
+      }
+    }
+
+    /* =========================================================================
+       ベースリセット・共通レイアウト
+       ========================================================================= */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN",
+        "Hiragino Sans", Meiryo, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .app-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-height: 100vh;
+    }
+
+    /* =========================================================================
+       ヘッダー・ナビゲーション
+       ========================================================================= */
+    .app-header {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 16px 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .app-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .app-title {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .version-pill {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+
+    .app-subtitle {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .nav-link {
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-link:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    /* =========================================================================
+       バナー・アラート
+       ========================================================================= */
+    .banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      font-size: 0.92rem;
+    }
+
+    .banner-error {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border-color: var(--danger-border);
+    }
+
+    .banner-warning {
+      background: var(--warning-bg);
+      color: var(--warning-text);
+      border-color: var(--warning-border);
+    }
+
+    .banner-success {
+      background: var(--success-bg);
+      color: var(--success-text);
+      border-color: var(--success-border);
+    }
+
+    .banner-info {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+       ボタン・バッジ・フォーム共通
+       ========================================================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      font-family: inherit;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-elevated);
+    }
+
+    .btn-danger {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border-color: var(--danger-border);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      opacity: 0.88;
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 0.84rem;
+    }
+
+    .btn-icon-close {
+      background: transparent;
+      border: none;
+      color: inherit;
+      font-size: 1.15rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+    }
+
+    .btn-icon-close:hover {
+      background: rgba(0, 0, 0, 0.08);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid var(--border-color);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .badge-online {
+      background: var(--success-bg);
+      color: var(--success-text);
+      border-color: var(--success-border);
+    }
+
+    .badge-polling {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .badge-offline {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border-color: var(--danger-border);
+    }
+
+    .badge-warning {
+      background: var(--warning-bg);
+      color: var(--warning-text);
+      border-color: var(--warning-border);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .form-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .form-label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .form-counter {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .form-input,
+    .form-textarea {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      color: var(--text-primary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .form-input:focus,
+    .form-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      background: var(--bg-surface);
+    }
+
+    .form-input:disabled,
+    .form-textarea:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .form-hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .preset-btn {
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* =========================================================================
+       ローディングビュー（起動時の同一タブ復帰確認）
+       ========================================================================= */
+    .loading-card {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-secondary);
+    }
+
+    /* =========================================================================
+       ビュー 1: ルーム一覧・作成ビュー
+       ========================================================================= */
+    .lobby-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 840px) {
+      .lobby-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .room-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .room-item {
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      background: var(--bg-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .room-item:hover {
+      border-color: var(--accent-border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .room-item-main {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      flex: 1 1 220px;
+    }
+
+    .room-item-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .room-item-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .room-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 36px 16px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    /* =========================================================================
+       ビュー 2: チャットルームビュー
+       ========================================================================= */
+    .chat-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 68vh;
+    }
+
+    .chat-room-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .chat-room-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .chat-room-name {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .chat-room-time-meta {
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chat-room-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .message-list-container {
+      flex: 1 1 360px;
+      min-height: 300px;
+      max-height: 54vh;
+      overflow-y: auto;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .message-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .message-item {
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      background: var(--other-msg-bg);
+      padding: 10px 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .message-item-own {
+      background: var(--own-msg-bg);
+      border-color: var(--own-msg-border);
+    }
+
+    .message-meta {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .message-username {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .message-time {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .message-comment {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .chat-form-grid {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: end;
+    }
+
+    @media (max-width: 720px) {
+      .chat-form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* =========================================================================
+       パスワード入力モーダル
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.58);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .modal-room-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      margin-bottom: 14px;
+    }
+
+    .modal-room-name {
+      font-weight: 700;
+      font-size: 0.98rem;
+      margin: 0 0 4px 0;
+      word-break: break-word;
+    }
+
+    .modal-room-meta {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- =======================================================================
+         ヘッダー＆既存機能ナビゲーション
+         ======================================================================= -->
+    <header class="app-header">
+      <div class="app-title-group">
+        <h1 class="app-title">
+          リアルタイムチャット
+          <span class="version-pill">V2 ルーム制</span>
+        </h1>
+        <p class="app-subtitle">
+          班・テーマごとのパスワード付きルーム（最大5部屋・各ルーム最大5名・維持時間1〜60分）
+        </p>
+      </div>
+      <nav class="nav-links" aria-label="サイト内ナビゲーション">
+        <a class="nav-link" href="/">TOP</a>
+        <a class="nav-link" href="/todo">TODO</a>
+        <a class="nav-link" href="/ai">AI質問 V1</a>
+        <a class="nav-link" href="/ai/v2">AI対話 V2</a>
+        <a class="nav-link" href="/chat">全体チャット V1</a>
+      </nav>
+    </header>
+
+    <!-- グローバル通知・エラーバナー -->
+    <div id="global-banner" class="banner banner-info hidden" role="alert" aria-live="polite">
+      <span id="global-banner-text"></span>
+      <button id="global-banner-close" type="button" class="btn-icon-close" aria-label="通知を閉じる">×</button>
+    </div>
+
+    <!-- 起動時の復帰確認ローディングビュー -->
+    <section id="resume-loading-view" class="card loading-card hidden" aria-live="polite">
+      <p id="resume-loading-text">前回の入室状態を確認しています...</p>
+    </section>
+
+    <!-- =======================================================================
+         ビュー 1: ルーム一覧・新規作成ビュー
+         ======================================================================= -->
+    <main id="lobby-view" class="lobby-grid">
+      <!-- 開催中ルーム一覧 -->
+      <section class="card" aria-labelledby="room-list-heading">
+        <div class="card-header">
+          <h2 id="room-list-heading" class="card-title">開催中のルーム一覧</h2>
+          <div class="chat-room-controls">
+            <span id="active-room-count-badge" class="badge">開催中: 0 / 5 部屋</span>
+            <button id="refresh-rooms-btn" type="button" class="btn btn-secondary btn-sm">
+              一覧を更新
+            </button>
+          </div>
+        </div>
+
+        <div id="max-rooms-notice" class="banner banner-warning hidden" style="margin-bottom: 12px;">
+          <span>現在開催中のルームが上限（5部屋）に達しています。既存ルームが終了すると新しく作成できます。</span>
+        </div>
+
+        <div id="room-list" class="room-list" aria-live="polite"></div>
+
+        <div id="room-list-empty" class="empty-state hidden">
+          現在開催中のルームはありません。右側のフォームから新しいルームを作成してください。
+        </div>
+      </section>
+
+      <!-- 新規ルーム作成フォーム -->
+      <section class="card" aria-labelledby="create-room-heading">
+        <div class="card-header">
+          <h2 id="create-room-heading" class="card-title">新しいルームを作成</h2>
+        </div>
+
+        <form id="create-room-form" novalidate>
+          <div class="form-group">
+            <div class="form-label-row">
+              <label for="create-room-name" class="form-label">ルーム名</label>
+              <span id="create-room-name-counter" class="form-counter">0 / 50</span>
+            </div>
+            <input
+              id="create-room-name"
+              name="name"
+              type="text"
+              class="form-input"
+              maxlength="50"
+              placeholder="例: 1班 設計ディスカッション"
+              required
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="form-group">
+            <div class="form-label-row">
+              <label for="create-room-password" class="form-label">ルームパスワード</label>
+              <span class="form-counter">4〜64文字</span>
+            </div>
+            <input
+              id="create-room-password"
+              name="password"
+              type="password"
+              class="form-input"
+              minlength="4"
+              maxlength="64"
+              placeholder="参加者へ共有するパスワード"
+              required
+              autocomplete="new-password"
+            />
+            <p class="form-hint">※ 空白のみのパスワードは設定できません。作成後、参加者へ別途共有してください。</p>
+          </div>
+
+          <div class="form-group">
+            <div class="form-label-row">
+              <label for="create-room-duration" class="form-label">維持時間（分）</label>
+              <span class="form-counter">1〜60分の整数</span>
+            </div>
+            <input
+              id="create-room-duration"
+              name="durationMinutes"
+              type="number"
+              class="form-input"
+              min="1"
+              max="60"
+              step="1"
+              value="30"
+              required
+            />
+            <div class="preset-row" aria-label="維持時間プリセット">
+              <button type="button" class="preset-btn" data-duration-preset="5">5分</button>
+              <button type="button" class="preset-btn" data-duration-preset="15">15分</button>
+              <button type="button" class="preset-btn" data-duration-preset="30">30分</button>
+              <button type="button" class="preset-btn" data-duration-preset="60">60分</button>
+            </div>
+          </div>
+
+          <div id="create-room-error" class="banner banner-error hidden" role="alert" style="margin-bottom: 12px;">
+            <span id="create-room-error-text"></span>
+          </div>
+
+          <button id="create-room-submit" type="submit" class="btn btn-primary" style="width: 100%;">
+            ルームを作成する
+          </button>
+
+          <p class="form-hint" style="margin-top: 10px;">
+            ※ 作成者も一覧から対象ルームを選び、パスワードを入力して入室します。
+          </p>
+        </form>
+      </section>
+    </main>
+
+    <!-- =======================================================================
+         ビュー 2: チャットルームビュー（入室許可後のみ表示）
+         ======================================================================= -->
+    <section id="chat-view" class="card chat-card hidden" aria-label="チャットルーム">
+      <div class="chat-room-header">
+        <div class="chat-room-info">
+          <h2 id="chat-room-name" class="chat-room-name">ルーム名</h2>
+          <div class="chat-room-time-meta">
+            <span id="chat-room-expires">終了予定: --:--</span>
+            <span id="chat-room-remaining">残り時間: --</span>
+          </div>
+        </div>
+
+        <div class="chat-room-controls">
+          <span id="connection-status-badge" class="badge badge-polling">
+            <span class="status-dot"></span>
+            <span id="connection-status-text">接続確認中</span>
+          </span>
+          <span id="seat-count-badge" class="badge">参加: 0 / 5 名</span>
+          <button id="leave-room-btn" type="button" class="btn btn-danger btn-sm">
+            退出して一覧へ戻る
+          </button>
+        </div>
+      </div>
+
+      <!-- 通信切断中バナー（切断中は投稿停止・席は終了まで保持） -->
+      <div id="disconnected-banner" class="banner banner-warning hidden" role="alert">
+        <span>通信が切断されています。復帰まで投稿を停止しています（席はルーム終了まで保持されます）。</span>
+        <div class="banner-actions">
+          <button id="reconnect-btn" type="button" class="btn btn-secondary btn-sm">
+            再接続を試す
+          </button>
+        </div>
+      </div>
+
+      <!-- ルーム終了バナー（終了後は再入室・閲覧・投稿・受信を停止） -->
+      <div id="room-closed-banner" class="banner banner-error hidden" role="alert">
+        <span id="room-closed-message">このルームは終了しました。新しいメッセージの送受信はできません。</span>
+        <div class="banner-actions">
+          <button id="closed-back-to-lobby-btn" type="button" class="btn btn-secondary btn-sm">
+            一覧へ戻る
+          </button>
+        </div>
+      </div>
+
+      <!-- チャット内エラーバナー -->
+      <div id="chat-error-banner" class="banner banner-error hidden" role="alert">
+        <span id="chat-error-text"></span>
+        <button id="chat-error-close" type="button" class="btn-icon-close" aria-label="エラーを閉じる">×</button>
+      </div>
+
+      <!-- メッセージ履歴領域（最新20件を古い順に表示） -->
+      <div id="message-list-container" class="message-list-container" aria-live="polite">
+        <div id="message-empty-state" class="empty-state">
+          まだメッセージはありません。最初のメッセージを送ってみましょう。
+        </div>
+        <ul id="message-list" class="message-list"></ul>
+      </div>
+
+      <!-- 投稿フォーム -->
+      <form id="message-form" novalidate>
+        <div class="chat-form-grid">
+          <div class="form-group" style="margin-bottom: 0;">
+            <div class="form-label-row">
+              <label for="username-input" class="form-label">ユーザー名</label>
+              <span id="username-counter" class="form-counter">0 / 30</span>
+            </div>
+            <input
+              id="username-input"
+              name="username"
+              type="text"
+              class="form-input"
+              maxlength="30"
+              placeholder="表示名（1〜30文字）"
+              required
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <div class="form-label-row">
+              <label for="comment-input" class="form-label">コメント</label>
+              <span id="comment-counter" class="form-counter">0 / 500</span>
+            </div>
+            <input
+              id="comment-input"
+              name="comment"
+              type="text"
+              class="form-input"
+              maxlength="500"
+              placeholder="メッセージを入力（1〜500文字）"
+              required
+              autocomplete="off"
+            />
+          </div>
+
+          <button id="send-message-btn" type="submit" class="btn btn-primary" style="height: 42px;">
+            送信
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- =========================================================================
+       パスワード入力モーダル（一覧から入室申込時）
+       ========================================================================= -->
+  <div
+    id="join-modal"
+    class="modal-backdrop hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="join-modal-title"
+  >
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="join-modal-title" class="modal-title">ルームへ入室</h3>
+        <button id="join-modal-close" type="button" class="btn-icon-close" aria-label="閉じる">×</button>
+      </div>
+
+      <div class="modal-room-box">
+        <p id="join-modal-room-name" class="modal-room-name"></p>
+        <p id="join-modal-room-meta" class="modal-room-meta"></p>
+      </div>
+
+      <form id="join-room-form" novalidate>
+        <div class="form-group">
+          <label for="join-room-password" class="form-label">ルームパスワード</label>
+          <input
+            id="join-room-password"
+            name="password"
+            type="password"
+            class="form-input"
+            maxlength="64"
+            placeholder="共有されたパスワードを入力"
+            required
+            autocomplete="off"
+          />
+          <p class="form-hint">※ 5回連続で間違えると60秒間入室が制限されます。</p>
+        </div>
+
+        <div id="join-modal-error" class="banner banner-error hidden" role="alert">
+          <span id="join-modal-error-text"></span>
+        </div>
+
+        <div class="modal-footer">
+          <button id="join-modal-cancel" type="button" class="btn btn-secondary">キャンセル</button>
+          <button id="join-modal-submit" type="submit" class="btn btn-primary">入室する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       スクリプト読み込み（設計書 2.2(3) の依存順に厳密準拠）
+       ========================================================================= -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/chat_v2/apiClient.js"></script>
+  <script src="/chat_v2/stateStore.js"></script>
+  <script src="/chat_v2/realtimeClient.js"></script>
+  <script src="/chat_v2/uiRenderer.js"></script>
+  <script src="/chat_v2/main.js"></script>
+</body>
+</html>
